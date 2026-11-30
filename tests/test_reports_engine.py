@@ -1979,3 +1979,33 @@ class TestVendorTasksDetails(unittest.TestCase):
         self.assertEqual(date_label(datetime(2026, 5, 1)), "1st May 2026")
         self.assertEqual(date_label(datetime(2026, 5, 22)), "22nd May 2026")
         self.assertEqual(date_label(datetime(2026, 5, 13)), "13th May 2026")
+
+
+class TestSmartVendorRecognition(unittest.TestCase):
+    """Owner 30-11: recognise vendor names and typos the keyword list does not have."""
+
+    def test_names_and_typos(self):
+        from reports_engine.manager import smart_vendor
+        cfg = ReportsManager().config.get("operations", {})
+        cases = {
+            "M Building 1st Floor Podium Area, Mad Media vendor is doing Setup for National Day.": "Mad Media",
+            "Telcon Sign vendors are doing signage replacement": "Telecon",
+            "Kons technician is repairing the lift": None,
+            "Serving food for the event, vendors are setting up": None,
+            "Emrell team doing PPM in the chiller": "Emrill",
+            "Two vendors are doing cleaning": None,
+            "The vendor is doing work": None,
+        }
+        for text, want in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(smart_vendor(text, cfg), want)
+
+    def test_new_vendor_is_not_the_earlier_jobs_vendor(self):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("S1", 15, 9, 0, 0, sec, "Guard", "M Building Roof Top, Kone vendor is doing PPM in lift."),
+                _wa_msg("S2", 15, 9, 30, 0, sec, "Guard", "M Building 1st Floor Podium Area, Mad Media vendor is doing Setup.")]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertIn("Mad Media: ", text)

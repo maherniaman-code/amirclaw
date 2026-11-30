@@ -189,6 +189,36 @@ def classify_operations_message(text: str, ops_cfg: Dict[str, Any]) -> Tuple[str
     return "none", vendor
 
 
+_NAME_STOP = {"the", "a", "an", "this", "that", "these", "those", "some", "two", "three", "four", "five", "six",
+              "many", "all", "other", "new", "same", "our", "their", "one", "no", "any", "each", "both", "few"}
+
+
+def smart_vendor(text: str, ops_cfg: Dict[str, Any]) -> Optional[str]:
+    """
+    A company the keyword list misses (owner, 30-11: "Mad Media vendor is doing Setup" was shown as the
+    vendor of an earlier job): a misspelt known vendor ("Kons", "Imdad") or the name written before
+    "vendor(s) is/are doing". Returns the display name or None.
+    """
+    import difflib
+    known = [v.lower() for v in ops_cfg.get("vendors", []) if len(v) >= 5]
+    words = re.findall(r"[a-z]+", text.lower())
+    for n in (1, 2):
+        for i in range(len(words) - n + 1):
+            chunk = " ".join(words[i:i + n])
+            if len(chunk) >= 5 and chunk not in known:
+                close = difflib.get_close_matches(chunk, known, n=1, cutoff=0.83)
+                if close:
+                    return close[0].title()
+    m = re.search(r"\b((?:[A-Z][\w&.'-]*\s+){0,3}[A-Z][\w&.'-]*)\s+(?:vendors?|vandors?|contractors?|company)\b"
+                  r"(?:'s)?\s+(?:is|are|has|have|was|were|will|doing|working)", text)
+    if m:
+        name = m.group(1).strip()
+        parts = [w for w in name.split() if w.lower() not in _NAME_STOP]
+        if parts and not any(w.lower() in {"building", "floor", "level", "podium"} for w in parts):
+            return " ".join(parts)
+    return None
+
+
 # Words too generic to tie a completion message to an earlier activity
 _LINK_STOPWORDS = {
     "building", "floor", "ground", "vendor", "vendors", "work", "team", "staff", "company",
@@ -1440,6 +1470,8 @@ class ReportsManager:
                 acronyms = [a.lower() for a in ops_cfg.get("vendor_acronyms", [])]
                 vendor_name = vendor_hit.upper() if vendor_hit.lower() in acronyms else vendor_hit.title()
                 vendor_source = "named"
+            elif (smart := smart_vendor(text, ops_cfg)):
+                vendor_name, vendor_source = smart, "named"
             else:
                 inferred_from = _vendor_from_recent_activity(events, ev.get("datetime"), ops_cfg.get("vendor_inherit_minutes", 60))
                 if inferred_from:
