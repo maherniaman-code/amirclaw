@@ -1817,6 +1817,16 @@ class TestVehiclesTodayNoEmptyPlates(unittest.TestCase):
         self.assertIn("Abu Dhabi 20776", text)
         self.assertNotIn("Plate: N/A", text)
 
+    def test_plate_repeated_in_a_later_two_plate_request_shows_once(self):
+        # live 30-11: "K 71938" listed on its own and again in "K 71938, CC 44939" (same slot M18)
+        msgs = [
+            _wa_msg("D1", 10, 10, 9, 0, self.G, "Akash", "Dear Team,\n\nPlease allocate this parking slot( M 18 ) for below mentioned staff.\n\nPlate no : K 71938"),
+            _wa_msg("D2", 12, 10, 9, 0, self.G, "Akash", "Dear Team,\n\nPlease allocate this parking slot( M 18 ) for below mentioned staff.\n\nPlate no : K 71938  (Nissan X trail) \n Plate no : CC 44939 ( Lexus RX 350 )"),
+        ]
+        text = self._text(msgs, "15-10-2026")
+        self.assertEqual(text.count("K 71938"), 1)
+        self.assertIn("CC 44939", text)
+
     def test_at_m_80_is_a_slot_not_other(self):
         # owner's own 06:53 post: "Kindky allow today below car at M 80"
         msgs = [_wa_msg("S1", 15, 10, 6, 53, self.G, "Ma Noaman",
