@@ -1943,3 +1943,39 @@ class TestClosingRepeatsAndFixesElsewhere(unittest.TestCase):
             _wa_msg("G2", 13, 1, 4, 0, self.SEC, "Guard", "P building ground floor procurement store out side next to main entrance The door handle is cracked and broken need to maintenance or fixed"),
         ])
         self.assertEqual(items["G1"]["status"], "Pending")
+
+
+class TestVendorTasksDetails(unittest.TestCase):
+    """Owner 30-11: hourly 'Vendor Tasks Details' per building for the Control Room."""
+
+    SEC = "Meydan - Security Team"
+
+    def _text(self, msgs, day="15-10-2026"):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            return generate_vendor_tasks(m, day)["text"]
+
+    def test_format_and_empty_buildings(self):
+        text = self._text([
+            _wa_msg("O1", 15, 9, 0, 0, self.SEC, "Guard", "N Building Kone vendor is doing lift maintenance"),
+        ])
+        self.assertTrue(text.startswith("*Vendor Tasks Details*\nDate : 15th October 2026\n"))
+        self.assertIn("N Building :-\n• Kone: Kone vendor is doing lift maintenance", text)
+        for b in ("P", "M", "Q", "SMP"):
+            self.assertIn(f"{b} Building :-\n• No Vendor", text)
+
+    def test_finished_work_is_dropped(self):
+        text = self._text([
+            _wa_msg("O1", 15, 9, 0, 0, self.SEC, "Guard", "N Building Kone vendor is doing lift maintenance"),
+            _wa_msg("O2", 15, 11, 0, 0, self.SEC, "Guard", "N Building Kone vendors left", quoted="O1"),
+        ])
+        self.assertNotIn("Kone", text)
+
+    def test_date_ordinals(self):
+        from datetime import datetime
+        from reports_engine.vendor_tasks import date_label
+        self.assertEqual(date_label(datetime(2026, 5, 24)), "24th May 2026")
+        self.assertEqual(date_label(datetime(2026, 5, 1)), "1st May 2026")
+        self.assertEqual(date_label(datetime(2026, 5, 22)), "22nd May 2026")
+        self.assertEqual(date_label(datetime(2026, 5, 13)), "13th May 2026")

@@ -61,6 +61,33 @@ export async function sendVehiclesDraft(bot: Bot, date: string, text: string): P
     }
 }
 
+// Hourly "Vendor Tasks Details" (owner, 30-11): same flow, posted to the Control Room on the owner's press.
+export const VENDORS_CB_PREFIX = 'vt';
+
+/** "vendors_30-11-2026_10" (the hour's draft and callback key). */
+export function vendorsKey(date: string, hour: number): string {
+    return `vendors_${date}_${String(hour).padStart(2, '0')}`;
+}
+
+export function vendorsKeyboard(key: string): InlineKeyboard {
+    return new InlineKeyboard()
+        .text('📤 Send to Control Room', `${VENDORS_CB_PREFIX}:s:${key}`)
+        .text('🔄 Refresh', `${VENDORS_CB_PREFIX}:r:${key}`);
+}
+
+/** Saves the hour's list and sends it to the owner with the Send / Refresh buttons. */
+export async function sendVendorsDraft(bot: Bot, date: string, hour: number, text: string): Promise<void> {
+    const key = vendorsKey(date, hour);
+    saveDraft(key, text);
+    for (const userId of config.allowedUserIds) {
+        try {
+            await sendOrEdit((o) => bot.api.sendMessage(userId, text, o), { reply_markup: vendorsKeyboard(key) });
+        } catch (err: any) {
+            console.error(`Failed to send the vendor tasks to ${userId}:`, err.message);
+        }
+    }
+}
+
 export interface ParkingDraft {
     draft_key: string;
     text: string;
@@ -185,8 +212,9 @@ export async function handleParkingDraftCallback(
     customDb?: any,
 ): Promise<boolean> {
     const [prefix, action, key] = data.split(':');
-    if ((prefix !== PARKING_CB_PREFIX && prefix !== VEHICLES_CB_PREFIX) || !key) return false;
+    if ((prefix !== PARKING_CB_PREFIX && prefix !== VEHICLES_CB_PREFIX && prefix !== VENDORS_CB_PREFIX) || !key) return false;
     const vehicles = prefix === VEHICLES_CB_PREFIX;
+    const vendors = prefix === VENDORS_CB_PREFIX;
     const target = vehicles ? { group: parkingTeamGroup(), label: 'Parking Team' } : { group: controlRoomGroup(), label: 'Control Room' };
     const draft = getDraft(key, customDb);
     if (!draft) {
@@ -216,6 +244,24 @@ export async function handleParkingDraftCallback(
             finishDraft(key, null, customDb);
             await answer(ctx, `❌ Not sent: ${err.message}`, true);
         }
+        return true;
+    }
+
+    if (action === 'r' && vendors) {
+        const res = await runReportEngine('vendor_tasks', { date: key.split('_')[1] });
+        if (!res.success || !res.text) {
+            await answer(ctx, `❌ Could not refresh: ${res.error || 'no text'}`, true);
+            return true;
+        }
+        saveDraft(key, res.text, customDb);
+        if (res.text === draft.text) {
+            await answer(ctx, 'No change.');
+            return true;
+        }
+        try {
+            await sendOrEdit((o) => ctx.editMessageText(res.text, o), { reply_markup: vendorsKeyboard(key) });
+        } catch (_) {}
+        await answer(ctx, '🔄 Updated.');
         return true;
     }
 
