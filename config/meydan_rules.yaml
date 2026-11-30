@@ -541,6 +541,10 @@ operations:
     "luxurycarts": "luxury carts"
     "data one": "dataone"
 
+  # How a vendor is written in the reports when it differs from the matching word (owner, 30-11)
+  vendor_display:
+    "telecon": "Telcon Sign"
+
   # An activity that names no company takes the vendor of the latest activity that does,
   # within this many minutes (follow-up posts of the same job). 0 disables it.
   vendor_inherit_minutes: 60

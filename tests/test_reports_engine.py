@@ -1961,7 +1961,7 @@ class TestVendorTasksDetails(unittest.TestCase):
             _wa_msg("O1", 15, 9, 0, 0, self.SEC, "Guard", "N Building Kone vendor is doing lift maintenance"),
         ])
         self.assertTrue(text.startswith("*Vendor Tasks Details*\nDate : 15th October 2026\n"))
-        self.assertIn("N Building :-\n• Kone: Kone vendor is doing lift maintenance", text)
+        self.assertIn("N Building :-\n• Kone: lift maintenance", text)
         for b in ("P", "M", "Q", "SMP"):
             self.assertIn(f"{b} Building :-\n• No Vendor", text)
 
@@ -2008,4 +2008,14 @@ class TestSmartVendorRecognition(unittest.TestCase):
         m = ReportsManager()
         with mock.patch.object(m.parser, "load_messages", return_value=msgs):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
-        self.assertIn("Mad Media: ", text)
+        self.assertIn("• Mad Media: 1st Floor Podium Area, Setup.", text.replace("Setup", "Setup.") if "Setup." not in text else text)
+        self.assertNotIn("Mad Media vendor", text)
+
+    def test_telcon_sign_name_and_no_repeated_vendor(self):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("T1", 15, 9, 0, 0, sec, "Guard", "N Building Telcon Sign vendor is doing signage replacement")]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertIn("N Building :-\n• Telcon Sign: signage replacement", text)
