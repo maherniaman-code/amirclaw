@@ -50,17 +50,24 @@ def short_activity(text: str, vendor: str) -> str:
     """One line: whitespace collapsed, the first sentence, cut at a word boundary."""
     t = re.sub(r"\s+", " ", str(text or "")).strip()
     t = re.sub(r"^(?:building\s+[PNMQ]|[PNMQ]\s+(?:building|bldg))\b[\s,:\-]*", "", t, flags=re.I)   # the heading says it
+    if vendor and vendor != "Operations Team":
+        # "Kone vendor is doing PPM in lift" -> "PPM in lift" (the vendor is already named before the colon)
+        words = r"\s+".join(re.escape(w) for w in vendor.split())
+        t = re.sub(r"(?:\b" + words + r"\b(?:'s)?\s+(?:vendors?|team|technicians?)?\s*(?:is|are|was|were)?\s*(?:doing|working on|working)?\s*)",
+                   "", t, count=1, flags=re.I).strip(" ,:-") or t
     t = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].rstrip(".")
     if len(t) > MAX_ACTIVITY_CHARS:
         t = t[:MAX_ACTIVITY_CHARS].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
     return t
 
 
-def render(day: datetime, items: List[Dict[str, Any]]) -> str:
+def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[str, str]] = None) -> str:
+    display = {k.lower(): v for k, v in (display or {}).items()}
     by_building: Dict[str, List[str]] = {b: [] for b in BUILDINGS}
     other: List[str] = []
     for it in items:
         vendor = str(it.get("vendor") or "")
+        vendor = display.get(vendor.lower(), vendor)
         act = short_activity(it.get("activity") or it.get("text"), vendor)
         line = f"• {act}" if vendor in ("", "Operations Team") else f"• {vendor}: {act}"
         b = building_of(it)
@@ -89,4 +96,4 @@ def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[st
         manager.generate_operations(target_date=day.strftime("%d-%m-%Y"), target_shift="Full")
     items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"]
     items.sort(key=lambda e: e.get("datetime") or now)
-    return {"text": render(day, items), "total": len(items)}
+    return {"text": render(day, items, manager.config.get("operations", {}).get("vendor_display")), "total": len(items)}
