@@ -164,6 +164,21 @@ def generate_vehicles_today(manager: ReportsManager, target_date: Optional[str] 
                    and timedelta(0) <= o["sent"] - p["sent"] <= timedelta(minutes=60) for o in rows)
     latest = {k: v for k, v in latest.items() if not _split_part(v)}
 
+    # A plate must appear once. A request listing several plates ("K 71938, CC 44939") replaces an
+    # earlier request for one of them at the same place, when every plate of the earlier row is
+    # repeated in the later one (later request wins).
+    def _plates(p):
+        parts = re.split(r"\s*(?:,|/|&|\band\b|\+|\n)\s*", str(p.get("plate_no") or ""), flags=re.I)
+        return {re.sub(r"\s+", "", x).upper() for x in parts if x.strip()} - {"", "N/A"}
+    kept: List[Dict[str, Any]] = []
+    for p in sorted(latest.values(), key=lambda p: p["sent"], reverse=True):
+        mine = _plates(p)
+        if mine and any(o["place"] == p["place"] and mine <= _plates(o) for o in kept):
+            continue
+        kept.append(p)
+    keep_ids = {id(p) for p in kept}
+    latest = {k: v for k, v in latest.items() if id(v) in keep_ids}
+
     today, long_term = [], []
     for p in sorted(latest.values(), key=lambda p: (_group_title(p["place"]), p["sent"])):
         (long_term if p["period"]["kind"] == "long_term" else today).append(p)
