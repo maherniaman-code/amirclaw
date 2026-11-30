@@ -208,6 +208,9 @@ function startOwnerDailyMessages(bot: Bot) {
     const digestHour = Number(process.env.MORNING_DIGEST_HOUR ?? 8);
     const vehiclesOn = process.env.ENABLE_DAILY_VEHICLES !== 'false';
     const vehiclesHour = Number(process.env.DAILY_VEHICLES_HOUR ?? 7);
+    const vendorsOn = process.env.ENABLE_HOURLY_VENDOR_TASKS !== 'false';
+    const vendorsFrom = Number(process.env.VENDOR_TASKS_FROM_HOUR ?? 8);
+    const vendorsTo = Number(process.env.VENDOR_TASKS_TO_HOUR ?? 17);
     const overdueFrom = Number(process.env.OVERDUE_REMINDER_FROM_HOUR ?? 9);
     const overdueTo = Number(process.env.OVERDUE_REMINDER_TO_HOUR ?? 20);
 
@@ -242,6 +245,19 @@ function startOwnerDailyMessages(bot: Bot) {
                     console.log(`🚗 Vehicles-allowed-today list sent to ${config.allowedUserIds.length} owner(s).`);
                 } else {
                     await alertOwner('report-vehicles-today', `Vehicles allowed today failed: ${res.error || 'no text'}`);
+                }
+            }
+
+            // Hourly "Vendor Tasks Details" with a "Send to Control Room" button (WhatsApp only on the owner's press)
+            if (vendorsOn && hour >= vendorsFrom && hour <= vendorsTo && !hasReportBeenSent(`vendor_tasks_${date}_${hour}`)) {
+                markReportAsSent(`vendor_tasks_${date}_${hour}`);
+                const res = await runReportEngine('vendor_tasks', { date });
+                if (res.success && res.text) {
+                    const { sendVendorsDraft } = await import('./parking_drafts.js');
+                    await sendVendorsDraft(bot, date, hour, res.text);
+                    console.log(`🏗️ Vendor tasks ${hour}:00 sent to ${config.allowedUserIds.length} owner(s).`);
+                } else {
+                    await alertOwner('report-vendor-tasks', `Vendor tasks ${hour}:00 failed: ${res.error || 'no text'}`);
                 }
             }
 

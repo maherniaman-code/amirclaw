@@ -76,7 +76,9 @@ to WhatsApp posts; podium/Rumble posts are judged by the time written in them.
 reports run only with `ENABLE_AUTOMATED_REPORTS=true` (kept off). Owner-only messages have their own
 flags and go to `ALLOWED_USER_IDS`: 07:00 vehicles allowed today, 08:00 digest, hourly overdue
 reminders, 05:00 data-quality metrics, weekly quality/KPI/keyword-review, and the 10/12/14 parking
-report with a "Send to Control Room" button. `sent_reports_log` in `workspace/reports.db` prevents
+report with a "Send to Control Room" button; hourly 08:00-17:00 "Vendor Tasks Details" per building
+(`vendor_tasks.py`, still-open Operations items) with the same button (`ENABLE_HOURLY_VENDOR_TASKS`,
+`VENDOR_TASKS_FROM_HOUR` / `VENDOR_TASKS_TO_HOUR`). `sent_reports_log` in `workspace/reports.db` prevents
 duplicates across restarts.
 
 **WhatsApp stays read-only.** The only send path is `sendTextToGroup()` in `client.ts`, called only

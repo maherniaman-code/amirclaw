@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getSchedulerDb } from '../src/reports/scheduler.js';
-import { slotAction, draftKey, saveDraft, getDraft, draftMessage, hasNewFigures, handleParkingDraftCallback, vehiclesKey } from '../src/reports/parking_drafts.js';
+import { slotAction, draftKey, saveDraft, getDraft, draftMessage, hasNewFigures, handleParkingDraftCallback, vehiclesKey, vendorsKey } from '../src/reports/parking_drafts.js';
 
 function assert(cond: boolean, msg: string) {
     if (!cond) throw new Error(`Assertion failed: ${msg}`);
@@ -87,6 +87,18 @@ async function run() {
     const ctx5 = fakeCtx();
     await handleParkingDraftCallback(ctx5, `vh:s:${vKey}`, sender, db);
     assert(sent.length === 2 && ctx5.answers[0].startsWith('Already sent'), 'sent once only');
+
+    console.log('\n[TEST: hourly Vendor Tasks Details to the Control Room]');
+    assert(vendorsKey('30-11-2026', 9) === 'vendors_30-11-2026_09', 'vendors draft key per hour');
+    const tKey = vendorsKey('30-11-2026', 10);
+    saveDraft(tKey, '*Vendor Tasks Details*\nDate : 30th November 2026', db);
+    const ctx6 = fakeCtx();
+    await handleParkingDraftCallback(ctx6, `vt:s:${tKey}`, sender, db);
+    assert(sent.length === 3 && sent[2].group === 'Control Room Specialization', 'vendor tasks go to the Control Room group');
+    assert((ctx6.markups[0]?.inline_keyboard?.[0]?.[0]?.text || '').startsWith('✅ Sent to Control Room'), 'button shows Sent');
+    const ctx7 = fakeCtx();
+    await handleParkingDraftCallback(ctx7, `vt:s:${tKey}`, sender, db);
+    assert(sent.length === 3, 'sent once only');
 
     console.log('ALL PARKING DRAFT TESTS PASSED');
     setTimeout(() => process.exit(0), 50);
