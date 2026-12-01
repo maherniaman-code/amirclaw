@@ -190,7 +190,8 @@ def classify_operations_message(text: str, ops_cfg: Dict[str, Any]) -> Tuple[str
 
 
 _NAME_STOP = {"the", "a", "an", "this", "that", "these", "those", "some", "two", "three", "four", "five", "six",
-              "many", "all", "other", "new", "same", "our", "their", "one", "no", "any", "each", "both", "few"}
+              "many", "all", "other", "new", "same", "our", "their", "one", "no", "any", "each", "both", "few",
+              "security", "facility", "maintenance", "cleaning", "external", "internal", "outside", "inside", "today"}
 
 
 def smart_vendor(text: str, ops_cfg: Dict[str, Any]) -> Optional[str]:
@@ -209,12 +210,15 @@ def smart_vendor(text: str, ops_cfg: Dict[str, Any]) -> Optional[str]:
                 close = difflib.get_close_matches(chunk, known, n=1, cutoff=0.83)
                 if close:
                     return close[0].title()
-    m = re.search(r"\b((?:[A-Z][\w&.'-]*\s+){0,3}[A-Z][\w&.'-]*)\s+(?:vendors?|vandors?|contractors?|company)\b"
-                  r"(?:'s)?\s+(?:is|are|has|have|was|were|will|doing|working)", text)
+    m = re.search(r"\b((?:[A-Z][\w&.'-]*\s+){0,3}[A-Z][\w&.'-]*)\s+(?:[Vv]endors?|[Vv]andors?|[Cc]ontractors?)\b", text)
     if m:
-        name = m.group(1).strip()
-        parts = [w for w in name.split() if w.lower() not in _NAME_STOP]
-        if parts and not any(w.lower() in {"building", "floor", "level", "podium"} for w in parts):
+        banned = {"building", "bldg", "floor", "level", "podium", "area", "m", "n", "p", "q"}
+        parts: List[str] = []
+        for w in reversed(m.group(1).split()):      # the run of name words right before "vendor"
+            if w.lower() in banned or w.lower() in _NAME_STOP:
+                break
+            parts.insert(0, w)
+        if parts:
             return " ".join(parts)
     return None
 
