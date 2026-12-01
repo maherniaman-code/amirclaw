@@ -18,7 +18,7 @@ import re
 import contextlib
 import io
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .date_utils import now_dubai
 
@@ -46,19 +46,26 @@ def building_of(item: Dict[str, Any]) -> Optional[str]:
     return b if b in BUILDINGS else None
 
 
-def short_activity(text: str, vendor: str) -> str:
-    """One line: whitespace collapsed, the first sentence, cut at a word boundary."""
+def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
+    """(one line, show the vendor before it): whitespace collapsed, the first sentence, cut at a word boundary."""
     t = re.sub(r"\s+", " ", str(text or "")).strip()
-    t = re.sub(r"^(?:building\s+[PNMQ]|[PNMQ]\s+(?:building|bldg))\b[\s,:\-]*", "", t, flags=re.I)   # the heading says it
+    t = re.sub(r"^(?:building\s+[PNMQ]|[PNMQ]\s*[/-]?\s*(?:building|bldg))\b[\s,:\-]*", "", t, flags=re.I)   # the heading says it
+    show_vendor = True
     if vendor and vendor != "Operations Team":
-        # "Kone vendor is doing PPM in lift" -> "PPM in lift" (the vendor is already named before the colon)
         words = r"\s+".join(re.escape(w) for w in vendor.split())
-        t = re.sub(r"(?:\b" + words + r"\b(?:'s)?\s+(?:vendors?|team|technicians?)?\s*(?:is|are|was|were)?\s*(?:doing|working on|working)?\s*)",
-                   "", t, count=1, flags=re.I).strip(" ,:-") or t
+        m = re.search(r"\b" + words + r"\b(?:'s)?\s+(?:vendors?|vandors?|team|technicians?)?\s*(?:is|are|was|were)?\s*(?:doing|working on|working)?\s*", t, flags=re.I)
+        if m:
+            if re.search(r"(?:\band|&)\s*$", t[:m.start()], flags=re.I):
+                show_vendor = False      # "Mad Media, Nexus and Royal Linked vendors are doing...": several companies, keep the sentence
+            else:
+                t = (t[:m.start()] + t[m.end():]).strip(" ,:-") or t   # "Kone vendor is doing PPM" -> "PPM" (named before the colon)
     t = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].rstrip(".")
     if len(t) > MAX_ACTIVITY_CHARS:
         t = t[:MAX_ACTIVITY_CHARS].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
-    return t
+    return t, show_vendor
+
+
+SEPARATOR = "┈┈┈┈┈┈┈┈"
 
 
 def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[str, str]] = None) -> str:
@@ -68,20 +75,25 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
     for it in items:
         vendor = str(it.get("vendor") or "")
         vendor = display.get(vendor.lower(), vendor)
-        act = short_activity(it.get("activity") or it.get("text"), vendor)
-        line = f"• {act}" if vendor in ("", "Operations Team") else f"• {vendor}: {act}"
+        act, show_vendor = short_activity(it.get("activity") or it.get("text"), vendor)
+        line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• {vendor}: {act}"
         b = building_of(it)
         (by_building[b] if b else other).append(line)
 
+    def block(title: str, rows: List[str]) -> List[str]:
+        out = [f"*{title}*"]
+        for i, row in enumerate(rows):
+            if i:
+                out.append(SEPARATOR)
+            out.append(row)
+        out.append("")
+        return out
+
     lines = ["*Vendor Tasks Details*", f"Date : {date_label(day)}", ""]
     for b in BUILDINGS:
-        lines.append(f"{b} Building :-")
-        lines.extend(by_building[b] or ["• No Vendor"])
-        lines.append("")
+        lines.extend(block(f"{b} Building", by_building[b] or ["• No Vendor"]))
     if other:
-        lines.append("Other Areas :-")
-        lines.extend(other)
-        lines.append("")
+        lines.extend(block("Other Areas", other))
     return "\n".join(lines).rstrip()
 
 
@@ -94,6 +106,8 @@ def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[st
         day = now - timedelta(days=1) if now.hour < 5 else now
     with contextlib.redirect_stdout(io.StringIO()):
         manager.generate_operations(target_date=day.strftime("%d-%m-%Y"), target_shift="Full")
-    items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"]
+    # "4-5-6 floors" after a job's first post only repeats that job: a short line that inherited its vendor is left out
+    items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"
+             and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)]
     items.sort(key=lambda e: e.get("datetime") or now)
     return {"text": render(day, items, manager.config.get("operations", {}).get("vendor_display")), "total": len(items)}

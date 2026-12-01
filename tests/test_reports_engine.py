@@ -1961,9 +1961,9 @@ class TestVendorTasksDetails(unittest.TestCase):
             _wa_msg("O1", 15, 9, 0, 0, self.SEC, "Guard", "N Building Kone vendor is doing lift maintenance"),
         ])
         self.assertTrue(text.startswith("*Vendor Tasks Details*\nDate : 15th October 2026\n"))
-        self.assertIn("N Building :-\n• Kone: lift maintenance", text)
+        self.assertIn("*N Building*\n• Kone: lift maintenance", text)
         for b in ("P", "M", "Q", "SMP"):
-            self.assertIn(f"{b} Building :-\n• No Vendor", text)
+            self.assertIn(f"*{b} Building*\n• No Vendor", text)
 
     def test_finished_work_is_dropped(self):
         text = self._text([
@@ -2018,4 +2018,39 @@ class TestSmartVendorRecognition(unittest.TestCase):
         m = ReportsManager()
         with mock.patch.object(m.parser, "load_messages", return_value=msgs):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
-        self.assertIn("N Building :-\n• Telcon Sign: signage replacement", text)
+        self.assertIn("*N Building*\n• Telcon Sign: signage replacement", text)
+
+
+class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
+    """Owner 01-12: bold buildings, a separator between tasks, and the 30-11 wrong lines."""
+
+    SEC = "Meydan - Security Team"
+
+    def _text(self, texts):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        msgs = [_wa_msg(f"Z{i}", 15, 9, i * 5, 0, self.SEC, "Guard", t) for i, t in enumerate(texts)]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            return generate_vendor_tasks(m, "15-10-2026")["text"]
+
+    def test_separator_only_between_tasks(self):
+        text = self._text(["M Building Roof Top, Kone vendor is doing PPM in lift.",
+                           "M Building 1st Floor Podium Area, Mad Media vendor is doing Setup."])
+        block = text.split("*M Building*\n")[1].split("\n\n")[0]
+        self.assertEqual(block.count("┈┈┈┈┈┈┈┈"), 1)
+        self.assertEqual(text.count("┈┈┈┈┈┈┈┈"), 1)      # one task per other building -> no separator
+
+    def test_capital_doing_and_no_verb_names(self):
+        from reports_engine.manager import smart_vendor
+        cfg = ReportsManager().config.get("operations", {})
+        self.assertEqual(smart_vendor("M Building TECHNOSTREAM vandors Doing cable works", cfg), "TECHNOSTREAM")
+        self.assertEqual(smart_vendor("N building 2nd floor HR department area SAWANA vendor putted setup", cfg), "SAWANA")
+
+    def test_company_list_keeps_the_sentence(self):
+        text = self._text(["M Building podium, Mad Media, Nexus and Royal Linked vendors are doing Setup for National Day."])
+        self.assertIn("Mad Media, Nexus and Royal Linked vendors are doing Setup for National Day", text)
+
+    def test_short_followup_with_inherited_vendor_is_left_out(self):
+        text = self._text(["M Building 1st floor, Arki vendors are doing office renovation works.", "4-5-6 floors"])
+        self.assertNotIn("4-5-6", text)
+        self.assertIn("Arki: ", text)
