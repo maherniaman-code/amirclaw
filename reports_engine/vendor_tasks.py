@@ -65,6 +65,8 @@ def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
         t = f"{t}, {sentences[1].rstrip('.')}"
     if len(t) > MAX_ACTIVITY_CHARS:
         t = t[:MAX_ACTIVITY_CHARS].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
+    # A message cut at "... breakfast by" (nothing after it): drop the dangling word (owner, 01-12)
+    t = re.sub(r"(?:[\s,;:\-]+(?:by|with|for|to|of|and|from))+[\s,;:\-]*$", "", t, flags=re.I) or t
     return t, show_vendor
 
 

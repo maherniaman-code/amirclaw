@@ -2046,6 +2046,13 @@ class TestSmartVendorRecognition(unittest.TestCase):
         self.assertIn("4th floor", p_block)
         self.assertNotIn('"P"', text)               # the heading already says P
 
+    def test_dangling_by_at_the_end_is_dropped(self):
+        """Owner 01-12: a message cut at "... breakfast by" printed the word "by" with nothing after it."""
+        from reports_engine.vendor_tasks import short_activity
+        self.assertEqual(short_activity("3rd floor set up for breakfast by ", "Al Surur")[0], "3rd floor set up for breakfast")
+        self.assertEqual(short_activity("3rd floor set up for breakfast by Al Surur", "")[0], "3rd floor set up for breakfast by Al Surur")
+        self.assertEqual(short_activity("cleaning with and", "")[0], "cleaning")
+
 
 class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
     """Owner 01-12: bold buildings, a separator between tasks, and the 30-11 wrong lines."""
