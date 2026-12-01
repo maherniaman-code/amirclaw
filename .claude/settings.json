@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run dev)",
+      "Bash(npm run build)",
+      "Bash(npm install)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx tsx tests/*)",
+      "Bash(python3 -m pytest *)",
+      "Bash(python3 -m reports_engine.cli *)",
+      "Bash(python3 -m reports_engine.evaluate *)",
+      "Bash(/Library/Frameworks/Python.framework/Versions/3.13/bin/python3 -m pytest *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git branch*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr list*)",
+      "Bash(gh run list*)",
+      "Bash(ls *)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Read(./.env)",
+      "Read(./service-account.json)",
+      "Read(./workspace/**)",
+      "Read(./backups/**)"
+    ]
+  }
+}

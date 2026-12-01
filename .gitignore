@@ -16,3 +16,17 @@ restore/
 
 # Draft staff directory from real WhatsApp senders (names + numbers) - never commit
 config/master_data.suggested.yaml
+
+# Claude Code: local settings and parallel worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# Auth / session files and keys
+*.pem
+*.key
+session-*.json
+creds.json
+auth_info*/
+.env.*
+!.env.example
+logs/
