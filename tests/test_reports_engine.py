@@ -2033,12 +2033,13 @@ class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
         with mock.patch.object(m.parser, "load_messages", return_value=msgs):
             return generate_vendor_tasks(m, "15-10-2026")["text"]
 
-    def test_separator_only_between_tasks(self):
+    def test_blank_line_only_between_tasks(self):
         text = self._text(["M Building Roof Top, Kone vendor is doing PPM in lift.",
                            "M Building 1st Floor Podium Area, Mad Media vendor is doing Setup."])
-        block = text.split("*M Building*\n")[1].split("\n\n")[0]
-        self.assertEqual(block.count("┈┈┈┈┈┈┈┈"), 1)
-        self.assertEqual(text.count("┈┈┈┈┈┈┈┈"), 1)      # one task per other building -> no separator
+        block = text.split("*M Building*\n")[1].split("\n\n*Q Building*")[0]
+        self.assertEqual(block.count("\n\n"), 1)           # two tasks, one blank line between them
+        self.assertNotIn("┈", text)
+        self.assertIn("*Q Building*\n• No Vendor\n\n*SMP Building*", text)
 
     def test_capital_doing_and_no_verb_names(self):
         from reports_engine.manager import smart_vendor

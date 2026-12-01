@@ -65,7 +65,7 @@ def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
     return t, show_vendor
 
 
-SEPARATOR = "┈┈┈┈┈┈┈┈"
+SEPARATOR = ""      # a blank line between tasks (owner, 01-12: a space, not a line)
 
 
 def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[str, str]] = None) -> str:
