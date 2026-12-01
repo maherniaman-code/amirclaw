@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .date_utils import now_dubai
 
 BUILDINGS = ["P", "N", "M", "Q", "SMP"]
-MAX_ACTIVITY_CHARS = 110
+MAX_ACTIVITY_CHARS = 160
 _SMP = re.compile(r"\b(?:smp|smart\s+parking|multi-?\s?story)\b", re.I)
 
 
@@ -59,7 +59,10 @@ def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
                 show_vendor = False      # "Mad Media, Nexus and Royal Linked vendors are doing...": several companies, keep the sentence
             else:
                 t = (t[:m.start()] + t[m.end():]).strip(" ,:-") or t   # "Kone vendor is doing PPM" -> "PPM" (named before the colon)
-    t = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].rstrip(".")
+    sentences = re.split(r"(?<=[.!?])\s+", t)
+    t = sentences[0].rstrip(".")
+    if len(t.split()) <= 3 and len(sentences) > 1:      # "4-5-6 floors. setup for event": the place alone says nothing
+        t = f"{t}, {sentences[1].rstrip('.')}"
     if len(t) > MAX_ACTIVITY_CHARS:
         t = t[:MAX_ACTIVITY_CHARS].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
     return t, show_vendor
@@ -76,7 +79,7 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
         vendor = str(it.get("vendor") or "")
         vendor = display.get(vendor.lower(), vendor)
         act, show_vendor = short_activity(it.get("activity") or it.get("text"), vendor)
-        line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• {vendor}: {act}"
+        line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• *{vendor}*: {act}"
         b = building_of(it)
         (by_building[b] if b else other).append(line)
 

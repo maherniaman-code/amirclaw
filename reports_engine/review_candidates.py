@@ -84,7 +84,7 @@ def generate_review_candidates(manager: ReportsManager) -> Dict[str, Any]:
                                    re.sub(r"\b(?:dear|hi|hello|all)\s+team\b", " ", str(r.get("text", "")), flags=re.I), re.I)]
     ops_texts = [str(r.get("text", "")) for r in ops_unmatched]
     ops_texts += [str(i.get("text", "")) for i in manager.last_items.get("operations", [])
-                  if i.get("vendor") in (None, "", "Operations Team") and _in_period(i, start, end)]
+                  if (i.get("vendor") in (None, "", "Operations Team") or i.get("vendor_guess")) and _in_period(i, start, end)]
     new_vendors = _new_vendor_names(ops_texts, _known_vendor_words(manager))
 
     # 3. Replies the engine could not link to any ticket
