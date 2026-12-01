@@ -2030,6 +2030,21 @@ class TestSmartVendorRecognition(unittest.TestCase):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
         self.assertIn("*311 Entertainment*:", text)
         self.assertNotIn("*311*:", text)
+        self.assertNotIn("311 vendor", text)        # the company is printed once, before the colon
+
+    def test_quoted_building_letter_goes_under_its_building(self):
+        """Owner 01-12: '"P" bldg 4th floor ...' landed under Other Areas."""
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("Q1", 15, 9, 0, 0, sec, "Guard", '"P" bldg 4th floor vander of White beautique installing the food setup for national day event'),
+                _wa_msg("Q2", 15, 9, 10, 0, sec, "Guard", '“N” bldg 2nd floor vendor of Zentro doing setup for event')]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertNotIn("Other Areas", text)
+        p_block = text.split("*P Building*")[1].split("*N Building*")[0]
+        self.assertIn("4th floor", p_block)
+        self.assertNotIn('"P"', text)               # the heading already says P
 
 
 class TestVendorTasksLayoutAndRecognition(unittest.TestCase):

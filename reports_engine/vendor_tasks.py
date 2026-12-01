@@ -49,7 +49,7 @@ def building_of(item: Dict[str, Any]) -> Optional[str]:
 def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
     """(one line, show the vendor before it): whitespace collapsed, the first sentence, cut at a word boundary."""
     t = re.sub(r"\s+", " ", str(text or "")).strip()
-    t = re.sub(r"^(?:building\s+[PNMQ]|[PNMQ]\s*[/-]?\s*(?:building|bldg))\b[\s,:\-]*", "", t, flags=re.I)   # the heading says it
+    t = re.sub(r"^[\"'“”‘’]?(?:building\s+[PNMQ]|[PNMQ][\"'“”‘’]?\s*[/-]?\s*(?:building|bldg))\b[\s,:\-]*", "", t, flags=re.I)   # the heading says it
     show_vendor = True
     if vendor and vendor != "Operations Team":
         words = r"\s+".join(re.escape(w) for w in vendor.split())
@@ -76,9 +76,12 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
     by_building: Dict[str, List[str]] = {b: [] for b in BUILDINGS}
     other: List[str] = []
     for it in items:
-        vendor = str(it.get("vendor") or "")
-        vendor = display.get(vendor.lower(), vendor)
-        act, show_vendor = short_activity(it.get("activity") or it.get("text"), vendor)
+        raw_vendor = str(it.get("vendor") or "")
+        vendor = display.get(raw_vendor.lower(), raw_vendor)
+        text = it.get("activity") or it.get("text")
+        act, show_vendor = short_activity(text, vendor)
+        if show_vendor and vendor != raw_vendor and act == short_activity(text, "")[0]:
+            act, show_vendor = short_activity(text, raw_vendor)   # "311 vendor did setup" is written with the short name
         line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• *{vendor}*: {act}"
         b = building_of(it)
         (by_building[b] if b else other).append(line)
