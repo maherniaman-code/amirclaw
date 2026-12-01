@@ -2058,6 +2058,17 @@ class TestSmartVendorRecognition(unittest.TestCase):
         p_block = text.split("*P Building*")[1].split("*N Building*")[0]
         self.assertEqual(p_block.count("*White Beautique*:"), 2)
 
+    def test_ahruf_ae_is_a_known_vendor(self):
+        """Owner 01-12: "(Ahruf .Ae )" printed without a vendor name."""
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("H1", 15, 9, 0, 0, sec, "Guard", '"P" bldg 4th floor security has noticed that the national day event setup vander of (Ahruf .Ae )infront of the entrance door')]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        p_block = text.split("*P Building*")[1].split("*N Building*")[0]
+        self.assertIn("*Ahruf.ae*:", p_block)
+
     def test_dangling_by_at_the_end_is_dropped(self):
         """Owner 01-12: a message cut at "... breakfast by" printed the word "by" with nothing after it."""
         from reports_engine.vendor_tasks import short_activity
