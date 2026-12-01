@@ -1,106 +1,89 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code in this repo. Details live in `.claude/rules/` (workflow, security, code-style).
 
-## What this is
+## What
+amirClaw = one Node/TypeScript process (pm2 app `amirclaw`, AWS EC2) doing 3 jobs:
+1. **Owner's Telegram assistant** (`src/index.ts`, grammy): LLM chat (`src/llm.ts`: OpenRouter, NVIDIA,
+   Gemini, AgentRouter, Groq; `PRIMARY_PROVIDER` picks first), tools in `src/tools/`, reminders, TTS.
+2. **Read-only WhatsApp capture** (`src/whatsapp/client.ts`, Baileys): every group message of the linked
+   number -> `workspace/whatsapp_messages.db` (+ Excel, Firestore mirror). Optional 2nd number (`WHATSAPP2_GROUPS`).
+3. **Meydan facility reports**: Python engine `reports_engine/` classifies messages into parking,
+   maintenance, fire & safety, operations, violations, vehicle permissions, cleaning; sent on Telegram.
 
-amirClaw is one Node/TypeScript process (pm2 app `amirclaw` on an AWS EC2 box) that does three jobs:
+## Who and why
+The owner (facility manager, talks Arabic) wants reports without reading hundreds of WhatsApp messages.
+Only `ALLOWED_USER_IDS` pass the auth middleware. Other clients get their own copy (see "New client").
 
-1. **Owner's Telegram assistant** (`src/index.ts`, grammy): chat with LLM providers (`src/llm.ts`:
-   OpenRouter, NVIDIA, Gemini, AgentRouter, Groq; `PRIMARY_PROVIDER` picks the first), tools in
-   `src/tools/`, reminders, TTS. Only `ALLOWED_USER_IDS` pass the auth middleware.
-2. **Read-only WhatsApp capture** (`src/whatsapp/client.ts`, Baileys): records every group message
-   of the linked number into `workspace/whatsapp_messages.db` (+ Excel mirror, Firestore mirror).
-   An optional second number (`WHATSAPP2_GROUPS`) records only the groups listed there.
-3. **Meydan facility reports**: a Python engine (`reports_engine/`) classifies those messages into
-   parking, maintenance, fire & safety, operations, violations, vehicle permissions and cleaning
-   reports. TypeScript calls it as a subprocess and sends the results on Telegram.
+## Stack
+TypeScript (strict, NodeNext, CommonJS) on Node 22 · grammy · Baileys · better-sqlite3 · firebase-admin ·
+Python 3.13 (`reports_engine`, PyYAML, openpyxl) · pm2 · GitHub Actions. Rules in `config/meydan_rules.yaml`.
 
-## Commands
-
+## How to run
 ```bash
-npm run dev                      # run the bot locally with tsx watch (needs .env)
-npm run build                    # tsc -> dist/ (production runs dist/index.js under pm2)
-npx tsc --noEmit                 # type check
-
-python3 -m pytest tests -q                                   # Python tests
-python3 -m pytest tests/test_reports_engine.py -k Undo -q    # one test / class
-npx tsx tests/test_corrections.ts                            # one TS test (each file is a script)
-UPDATE_FIXTURES=1 python3 -m pytest tests/test_fixture_reports.py   # regenerate golden outputs, then review the diff
-
+npm install && pip install -r requirements.txt   # needs .env (copy .env.example)
+npm run dev                  # local, tsx watch
+npm run build && npm start   # production build (pm2 runs dist/index.js)
 python3 -m reports_engine.cli --report maintenance --date 04-11-2026 --shift Day   # any report as JSON
-python3 -m reports_engine.cli --report parking --slot 10:00 --date 04-11-2026
-python3 -m reports_engine.evaluate --save before.json        # snapshot every message's decision
-python3 -m reports_engine.evaluate --diff before.json        # what a rule change altered
-python3 -m reports_engine.reprocess [--apply]                # rebuild tickets/warehouse with current rules
+python3 -m reports_engine.warehouse --explain <msgid>   # why a message ended up where it did (not via cli)
 ```
+macOS: if Homebrew `python3` fails on expat use `/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`
+(`tests/test_bridge.ts` reads `PYTHON_PATH`). Deploy: merge to `main`, then on the server `~/amirclaw/scripts/update.sh`.
 
-On macOS use the framework Python (`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`)
-if Homebrew's `python3` fails on expat; `tests/test_bridge.ts` reads the interpreter from `PYTHON_PATH`.
-CI (`.github/workflows/tests.yml`) runs pytest, `tsc --noEmit` and a fixed list of TS tests.
-
-Deploy = the one script on the server, after merging to `main`:
+## How to test
 ```bash
-ssh -i ~/Downloads/amirclaw-key.pem ubuntu@16.171.33.170
-~/amirclaw/scripts/update.sh          # pull, npm install/build/restart only if needed, reprocess if rules changed, health check
+python3 -m pytest tests -q            # Python (-k Undo for one)
+npx tsc --noEmit                      # types
+npx tsx tests/test_corrections.ts     # one TS test (each file is a script)
+UPDATE_FIXTURES=1 python3 -m pytest tests/test_fixture_reports.py   # regenerate golden outputs, review diff
+python3 -m reports_engine.evaluate --save before.json   # then --diff before.json after a rule change
 ```
+CI (`.github/workflows/tests.yml`) = pytest + tsc + a fixed list of TS tests. Tests never touch `workspace/`:
+`tests/conftest.py` freezes `REPORTS_NOW=2026-10-15T12:00+04:00` and uses temp DBs. Use `now_dubai()`, not `datetime.now()`.
 
-## Architecture
+## Never
+- No Arabic in anything the bot sends (reports, buttons, alerts); `tests/test_english_only.ts` enforces it.
+- No SLA breaches in report text (backend only). No phone numbers in reports. HR/leave messages never to Firebase.
+- WhatsApp stays read-only: the only send path is `sendTextToGroup()` (parking "Send to Control Room" button).
+- Never commit `.env`, `service-account.json`, `workspace/`, `backups/`, `*.db`, session files; never print their values.
+- Don't read back the bot's own "MEYDAN PARKING" report as a source.
+- Guards' fault messages (Security Team group) go to Needs Review, not operations/maintenance.
+- No `rm -rf`, no force push. Merge PRs only after the owner says so ("ادمج"); squash-merge.
 
-**TS -> Python bridge.** `src/reports/bridge.ts` `runReportEngine()` spawns
-`python3 -m reports_engine.cli --report <type> ...` and parses the last JSON line of stdout
-(`text`, `excel_path`, `diagnostics`, `items`, `missing`, ...). Each report is a fresh process, so
-Python/YAML-only changes need no restart. New CLI fields must also be mapped in `bridge.ts`.
+## Done means
+`npx tsc --noEmit` and `python3 -m pytest tests -q` pass; rule changes have a scenario test and a reviewed
+evaluate diff; new CLI fields are mapped in `src/reports/bridge.ts`; no secrets in the diff; PR opened, not merged.
 
-**Rules live in data, not code.** `config/meydan_rules.yaml` holds group names, capacities, slot
-times, and every keyword list (`fault`, `closure`, `closure_exact`, `followup_not_ticket`,
-`in_progress`, `operations`, `vehicle_permission`, cleaning lists...). Matching semantics differ by
-list: fault keywords are substrings; operations vendor/activity words match at a word start;
-`closure_exact` is a whole-message match after normalization; closures are ignored when negated or
-asked. Change rules with the evaluate save/diff workflow (project skill `update-keywords` in
-`.claude/skills/`), review every changed decision, and add a scenario test.
+## Lessons learned
+- Rules live in data: change `config/meydan_rules.yaml`, not code. Fault keywords = substrings; operations words match
+  at word start; `closure_exact` = whole message; negated/asked closures are ignored. Use skill `update-keywords`.
+- Each report is a fresh Python process: Python/YAML changes need no restart; TS changes need build + restart.
+- Routine vendor work (watering, garbage, cleaning prep) = operations. Maintenance "Full" day = 05:00-05:00 (Asia/Dubai).
+- WhatsApp "decrypt errors": deleting `workspace/whatsapp_session/session-*.json` fixed it (16-10).
+- Python run by the assistant waits for the owner's Run button and gets a stripped env (`src/security.ts`).
 
-**Engine flow** (`reports_engine/manager.py` `ReportsManager`): `whatsapp_parser.py` loads messages
-(SQLite store once `meta.excel_backfill_done` is set, else the Excel workbook; `REPORTS_SOURCE`
-forces one) and groups photo+caption events -> `generate_<report>()` classifies each event as a new
-ticket / closure / progress / follow-up / ack and links replies to tickets (`_link_reply`: quoted
-reply first, then shared content word within `reply_link_hours`, then nearest open ticket within
-`reply_link_minutes`) -> owner Telegram corrections (`corrections_db.py`) override the rules ->
-`report_generators.py` renders text, `excel_exporter.py` the workbook. `tickets_db.py` persists
-ticket status across shifts (carry-over), `warehouse.py` records each run for audit
-(`--explain <msgid>`), `reprocess.py` rebuilds both from all messages (60 days) when rules change.
-The parking report also reads building figures from an IMAP email (`email_reader.py`), falling back
-to WhatsApp posts; podium/Rumble posts are judged by the time written in them.
+## Architecture notes
+- **TS -> Python:** `bridge.ts` `runReportEngine()` spawns `python3 -m reports_engine.cli --report <type>` and parses the
+  last JSON line of stdout (`text`, `excel_path`, `diagnostics`, `items`, `missing`).
+- **Engine flow** (`manager.py`): parser loads messages (SQLite once `meta.excel_backfill_done`, else Excel; `REPORTS_SOURCE`
+  forces one) and groups photo+caption -> `generate_<report>()` classifies (ticket / closure / progress / follow-up / ack),
+  `_link_reply` links replies (quote, shared word, nearest open ticket) -> owner corrections override rules ->
+  `report_generators.py` text + `excel_exporter.py` workbook. `tickets_db.py` = carry-over, `warehouse.py` = audit
+  (`--explain <msgid>`), `reprocess.py` rebuilds both when rules change.
+- **Scheduler** (`scheduler.ts`): owner-only messages (07:00 vehicles, 08:00 digest, overdue reminders, 05:00 data quality,
+  weekly reports, 10/12/14 parking, hourly Vendor Tasks) each have an `ENABLE_*` flag; `sent_reports_log` in
+  `workspace/reports.db` prevents duplicates.
+- **State** is all under `workspace/` (gitignored): WhatsApp session, message/ticket/corrections/warehouse/reports DBs.
 
-**Scheduling** (`src/reports/scheduler.ts`, `parking_drafts.ts`): team-facing shift and parking
-reports run only with `ENABLE_AUTOMATED_REPORTS=true` (kept off). Owner-only messages have their own
-flags and go to `ALLOWED_USER_IDS`: 07:00 vehicles allowed today, 08:00 digest, hourly overdue
-reminders, 05:00 data-quality metrics, weekly quality/KPI/keyword-review, and the 10/12/14 parking
-report with a "Send to Control Room" button; hourly 08:00-17:00 "Vendor Tasks Details" per building
-(`vendor_tasks.py`, still-open Operations items) with the same button (`ENABLE_HOURLY_VENDOR_TASKS`,
-`VENDOR_TASKS_FROM_HOUR` / `VENDOR_TASKS_TO_HOUR`). `sent_reports_log` in `workspace/reports.db` prevents
-duplicates across restarts.
+## Project map
+- `src/index.ts` Telegram bot, handlers · `src/llm.ts` providers · `src/config.ts` env · `src/security.ts` guards
+- `src/tools/` assistant tools · `src/whatsapp/` capture, store, Excel · `src/cloud/` Firestore, backup
+- `src/reports/` bridge.ts (TS->Python), scheduler.ts (timed owner messages), parking_drafts.ts, telegram_handlers.ts
+- `reports_engine/` manager.py (flow), whatsapp_parser.py, report_generators.py, tickets_db.py, corrections_db.py, warehouse.py, vendor_tasks.py, evaluate.py, reprocess.py
+- `config/meydan_rules.yaml` keywords/slots/capacities · `config/master_data.yaml` staff/vendors
+- `scripts/update.sh` deploy · `scripts/new_client.sh` new client · `deploy.sh` first-time server install only
+- `tests/` pytest + TS scripts, `tests/fixtures/` anonymized golden data · `docs/` playbook, security review
 
-**WhatsApp stays read-only.** The only send path is `sendTextToGroup()` in `client.ts`, called only
-when the owner presses the parking "Send to Control Room" button. Do not add others.
-
-**State** is all under `workspace/` (gitignored): WhatsApp sessions, `whatsapp_messages.db/.xlsx`,
-`tickets.db`, `reports_corrections.db`, `reports_warehouse.db`, `reports.db`. Tests never touch it:
-`tests/conftest.py` freezes `REPORTS_NOW=2026-10-15T12:00+04:00` and points every DB env var
-(`TICKETS_DB_PATH`, `REPORTS_DB_PATH`, `WAREHOUSE_DB_PATH`) to a temp folder; tests that need live
-data use `@requires_live_data` and skip in CI, while `tests/fixtures/` holds an anonymized fixture
-with golden outputs. Use `now_dubai()` (honours `REPORTS_NOW`) instead of `datetime.now()`.
-A maintenance "Full" day runs 05:00 -> 05:00; Day shift 05:00-17:00, Night 17:00-05:00 (Asia/Dubai).
-
-## Owner rules that the code must keep
-
-- **No Arabic in anything the bot sends** (reports, buttons, alerts); `tests/test_english_only.ts`
-  enforces it. Arabic is only for talking to the owner in chat.
-- SLA breaches are tracked in the backend only, never shown in report text.
-- Guards' fault messages in the Security Team group go to Needs Review, not operations and not
-  maintenance (the same fault is posted in the FM group).
-- Routine vendor work (watering, garbage removal, cleaning prep) is an operations activity.
-- Reports print names without phone numbers; HR/leave messages never go to Firebase.
-- The bot's own finished parking report ("MEYDAN PARKING") is never read back as a source.
-- Never commit `.env`, `service-account.json`, `workspace/`, `backups/`, `*.db`, session files.
-- Merge PRs only after the owner explicitly says so ("ادمج"); PRs are squash-merged.
+## New client
+One copy per client, never this repo's data: `scripts/new_client.sh CLIENT_NAME`, `docs/NEW_CLIENT_PLAYBOOK.md`,
+skill `new-client-setup`. Automated team reports run only with `ENABLE_AUTOMATED_REPORTS=true` (kept off).
