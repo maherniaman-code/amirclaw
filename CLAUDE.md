@@ -104,3 +104,8 @@ A maintenance "Full" day runs 05:00 -> 05:00; Day shift 05:00-17:00, Night 17:00
 - The bot's own finished parking report ("MEYDAN PARKING") is never read back as a source.
 - Never commit `.env`, `service-account.json`, `workspace/`, `backups/`, `*.db`, session files.
 - Merge PRs only after the owner explicitly says so ("ادمج"); PRs are squash-merged.
+
+## Delivering the bot to another client
+
+One copy per client, never this repo's data: `scripts/new_client.sh CLIENT_NAME`, the checklist it writes
+(`CLIENT_SETUP.md`), `docs/NEW_CLIENT_PLAYBOOK.md` and the project skill `new-client-setup`.
