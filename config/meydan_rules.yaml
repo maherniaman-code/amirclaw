@@ -518,6 +518,8 @@ operations:
     - "gemnet"
     - "dataone"
     - "sigdi"
+    - "white beautique"      # National Day setup, P bldg 4th floor (owner, 01-12)
+    - "ahruf"                # written "Ahruf .Ae" in the Security group (owner, 01-12)
   # Other spellings guards use -> canonical vendor name above
   vendor_aliases:
     "house keeping": "housekeeping"
@@ -528,6 +530,7 @@ operations:
     "imdad ": "imdaad"
     "indaad": "imdaad"     # guards' typo (30-11: "Indaad vendor is doing Paint Touch Up")
     "rose garden team": "rose garden"
+    "white boutique": "white beautique"
     "e&": "etisalat"
     "fit mover": "fit movers"     # "Fit mover's", "Fit mover vendors" (word start, so also "fit movers")
     "fitmovers": "fit movers"
@@ -546,6 +549,7 @@ operations:
   # How a vendor is written in the reports when it differs from the matching word (owner, 30-11)
   vendor_display:
     "telecon": "Telcon Sign"
+    "ahruf": "Ahruf.ae"
     "311": "311 Entertainment"       # guards write "311 vendor did setup" (owner, 01-12)
 
   # An activity that names no company takes the vendor of the latest activity that does,
