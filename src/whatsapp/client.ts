@@ -6,6 +6,7 @@ import makeWASocket, {
     WASocket,
     proto,
 } from '@whiskeysockets/baileys';
+import { reconnectDelayMs } from './backoff.js';
 import pino from 'pino';
 import qrcodeTerminal from 'qrcode-terminal';
 import QRCode from 'qrcode';
@@ -45,6 +46,7 @@ interface WaAccount {
     allowedGroups: string[] | null;     // normalized names; null = every group
     ignoredGroups: Set<string>;
     watchedGroups: string[];            // group names found for allowedGroups (second number)
+    failedReconnects: number;           // closes in a row since the last open; drives the reconnect wait
 }
 
 function newAccount(name: string, sessionDir: string, allowedGroups: string[] | null): WaAccount {
@@ -52,6 +54,7 @@ function newAccount(name: string, sessionDir: string, allowedGroups: string[] | 
     return {
         name, sessionDir, sock: null, status: 'disconnected', statusSince: Date.now(), loggedOut: false,
         qr: null, groupCache: new Map(), allowedGroups, ignoredGroups: new Set(), watchedGroups: [],
+        failedReconnects: 0,
     };
 }
 
@@ -570,10 +573,12 @@ async function startAccount(acc: WaAccount): Promise<void> {
             const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
             acc.loggedOut = !shouldReconnect;
-            console.log(`❌ WhatsApp [${acc.name}] disconnected (code: ${statusCode}). Reconnecting: ${shouldReconnect}`);
+            const wait = reconnectDelayMs(acc.failedReconnects);
+            acc.failedReconnects += 1;
+            console.log(`❌ WhatsApp [${acc.name}] disconnected (code: ${statusCode}). Reconnecting: ${shouldReconnect}${shouldReconnect ? ` in ${Math.round(wait / 1000)}s (failed ${acc.failedReconnects} in a row)` : ''}`);
 
             if (shouldReconnect) {
-                setTimeout(() => startAccount(acc), 4000);
+                setTimeout(() => startAccount(acc), wait);
             } else if (!isMain) {
                 // The main number has its own watchdog (startWhatsAppWatchdog)
                 await alertOwner('whatsapp2-logged-out', 'The second WhatsApp number was logged out. Send /whatsapp2 to link it again.');
@@ -582,6 +587,7 @@ async function startAccount(acc: WaAccount): Promise<void> {
             setStatus(acc, 'connected');
             acc.loggedOut = false;
             acc.qr = null;
+            acc.failedReconnects = 0;
             console.log(`✅ WhatsApp [${acc.name}] connected successfully! Now listening to group messages in READ-ONLY mode.`);
             if (acc.allowedGroups) setTimeout(() => { checkWatchedGroups(acc).catch((e) => console.warn('Group check failed:', e?.message || e)); }, 5000);
             // Old-message recovery is off by default (WhatsApp did not answer on the server, 15-10);

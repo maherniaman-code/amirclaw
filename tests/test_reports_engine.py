@@ -2020,6 +2020,17 @@ class TestSmartVendorRecognition(unittest.TestCase):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
         self.assertIn("*N Building*\n• *Telcon Sign*: signage replacement", text)
 
+    def test_311_vendor_shows_full_company_name(self):
+        """Owner 01-12: "311 vendor did setup" was printed as just "311"."""
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("E1", 15, 9, 0, 0, sec, "Guard", "M Building 5th Floor Open Office Area, 311 vendor did setup for National Day Event.")]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertIn("*311 Entertainment*:", text)
+        self.assertNotIn("*311*:", text)
+
 
 class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
     """Owner 01-12: bold buildings, a separator between tasks, and the 30-11 wrong lines."""

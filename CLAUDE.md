@@ -61,6 +61,10 @@ evaluate diff; new CLI fields are mapped in `src/reports/bridge.ts`; no secrets 
 - Each report is a fresh Python process: Python/YAML changes need no restart; TS changes need build + restart.
 - Routine vendor work (watering, garbage, cleaning prep) = operations. Maintenance "Full" day = 05:00-05:00 (Asia/Dubai).
 - WhatsApp "decrypt errors": deleting `workspace/whatsapp_session/session-*.json` fixed it (16-10).
+- WhatsApp code 405 on both numbers at once (1-12, 5 h of messages lost for good): WhatsApp refuses an old Web version.
+  `client.ts` now fetches the current version on every connect and backs off between retries (`backoff.ts`). To diagnose:
+  connect with an empty session dir (QR arrives = accepted, 405 = refused) from the Mac and the server. Upgrading Baileys alone did not help.
+- A vendor written as number + word ("311 vendor" = 311 Entertainment): map it in `operations.vendor_display`.
 - Python run by the assistant waits for the owner's Run button and gets a stripped env (`src/security.ts`).
 
 ## Architecture notes
