@@ -422,7 +422,8 @@ followup_not_ticket:
   - "urgent action required"
   - "daily issues"
 
-building_regex: "\\b(?:(?:building|bldg|block|gate|tower|zone)\\s*[:/-]?\\s*([PNMQ])|([PNMQ])\\s*[:/-]?\\s*(?:building|bldg|block|gate|tower|zone|level))\\b"
+# The letter may sit in quotes: "P" bldg 4th floor (owner, 01-12: those lines landed under Other Areas)
+building_regex: "\\b(?:(?:building|bldg|block|gate|tower|zone)\\s*[:/-]?\\s*[\"'“”‘’]?([PNMQ])|([PNMQ])[\"'“”‘’]?\\s*[:/-]?\\s*(?:building|bldg|block|gate|tower|zone|level))\\b"
 floor_regex: "(ground floor|\\bgf\\b|\\d+(?:st|nd|rd|th)?\\s*floor|level\\s*\\d+)"
 
 teams:
