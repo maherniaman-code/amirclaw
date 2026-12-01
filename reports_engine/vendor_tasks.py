@@ -100,6 +100,22 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
     return "\n".join(lines).rstrip()
 
 
+_FAULT_HINTS = re.compile(r"\bnot\s+(?:properly\s+)?(?:fixed|working|closing|opening|functioning)\b|\bsound\b.*\b(?:coming|came)\b"
+                          r"|\bcame\s+to\s+check\b|\b(?:issue|problem|fault|defect)s?\b", re.I)
+
+
+def is_fault_report(item: Dict[str, Any], config: Dict[str, Any]) -> bool:
+    """A fault the guards report ("ceiling panel is not properly fixed"): tracked in the daily fault tickets
+    (done / not done), not a vendor task. A company named in the message itself keeps the line (Kone repairing
+    a lift that is out of service is vendor work)."""
+    if item.get("vendor_source") == "named":
+        return False
+    from .manager import _keyword_at_word_start
+    t = str(item.get("text") or "").lower()
+    markers = list(config.get("fault", [])) + list(config.get("operations", {}).get("fault_markers", []))
+    return bool(_FAULT_HINTS.search(t)) or _keyword_at_word_start(t, markers) is not None
+
+
 def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[str, Any]:
     now = now_dubai()
     # Before 05:00 the operational day is still yesterday's
@@ -111,6 +127,7 @@ def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[st
         manager.generate_operations(target_date=day.strftime("%d-%m-%Y"), target_shift="Full")
     # "4-5-6 floors" after a job's first post only repeats that job: a short line that inherited its vendor is left out
     items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"
-             and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)]
+             and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)
+             and not is_fault_report(e, manager.config)]
     items.sort(key=lambda e: e.get("datetime") or now)
     return {"text": render(day, items, manager.config.get("operations", {}).get("vendor_display")), "total": len(items)}

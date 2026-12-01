@@ -2086,3 +2086,23 @@ class TestVendorTasksNamesRound2(unittest.TestCase):
         text = self._text(["M Building 1st Floor, Indaad vendor is doing Paint Touch Up at the Ceilings."])
         self.assertIn("• *Imdaad*: ", text)
         self.assertNotIn("Isnaad", text)
+
+
+class TestVendorTasksSkipFaultReports(unittest.TestCase):
+    """Owner 01-12: fault reports are tracked in the daily fault tickets, not in the vendor tasks."""
+
+    def test_fault_lines_are_left_out_but_vendor_work_stays(self):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        texts = ["M Building Roof Top, Trane vendor is doing PPM in Chiller.",
+                 "Q Building One ceiling panel near the Small Server Room on the 3rd Floor is not properly fixed",
+                 "M Building 1st floor fire alarm sound was coming came to check the issues",
+                 "N Building Kone technician is repairing the lift that is out of service"]
+        msgs = [_wa_msg(f"X{i}", 15, 9, i * 4, 0, sec, "Guard", t) for i, t in enumerate(texts)]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertIn("*Trane*", text)
+        self.assertIn("*Kone*", text)
+        self.assertNotIn("ceiling panel", text)
+        self.assertNotIn("fire alarm", text)
