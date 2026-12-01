@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .date_utils import now_dubai
 
 BUILDINGS = ["P", "N", "M", "Q", "SMP"]
-MAX_ACTIVITY_CHARS = 110
+MAX_ACTIVITY_CHARS = 160
 _SMP = re.compile(r"\b(?:smp|smart\s+parking|multi-?\s?story)\b", re.I)
 
 
@@ -59,7 +59,10 @@ def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
                 show_vendor = False      # "Mad Media, Nexus and Royal Linked vendors are doing...": several companies, keep the sentence
             else:
                 t = (t[:m.start()] + t[m.end():]).strip(" ,:-") or t   # "Kone vendor is doing PPM" -> "PPM" (named before the colon)
-    t = re.split(r"(?<=[.!?])\s+", t, maxsplit=1)[0].rstrip(".")
+    sentences = re.split(r"(?<=[.!?])\s+", t)
+    t = sentences[0].rstrip(".")
+    if len(t.split()) <= 3 and len(sentences) > 1:      # "4-5-6 floors. setup for event": the place alone says nothing
+        t = f"{t}, {sentences[1].rstrip('.')}"
     if len(t) > MAX_ACTIVITY_CHARS:
         t = t[:MAX_ACTIVITY_CHARS].rsplit(" ", 1)[0].rstrip(",;:- ") + "…"
     return t, show_vendor
@@ -76,7 +79,7 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
         vendor = str(it.get("vendor") or "")
         vendor = display.get(vendor.lower(), vendor)
         act, show_vendor = short_activity(it.get("activity") or it.get("text"), vendor)
-        line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• {vendor}: {act}"
+        line = f"• {act}" if (vendor in ("", "Operations Team") or not show_vendor) else f"• *{vendor}*: {act}"
         b = building_of(it)
         (by_building[b] if b else other).append(line)
 
@@ -97,6 +100,22 @@ def render(day: datetime, items: List[Dict[str, Any]], display: Optional[Dict[st
     return "\n".join(lines).rstrip()
 
 
+_FAULT_HINTS = re.compile(r"\bnot\s+(?:properly\s+)?(?:fixed|working|closing|opening|functioning)\b|\bsound\b.*\b(?:coming|came)\b"
+                          r"|\bcame\s+to\s+check\b|\b(?:issue|problem|fault|defect)s?\b", re.I)
+
+
+def is_fault_report(item: Dict[str, Any], config: Dict[str, Any]) -> bool:
+    """A fault the guards report ("ceiling panel is not properly fixed"): tracked in the daily fault tickets
+    (done / not done), not a vendor task. A company named in the message itself keeps the line (Kone repairing
+    a lift that is out of service is vendor work)."""
+    if item.get("vendor_source") == "named":
+        return False
+    from .manager import _keyword_at_word_start
+    t = str(item.get("text") or "").lower()
+    markers = list(config.get("fault", [])) + list(config.get("operations", {}).get("fault_markers", []))
+    return bool(_FAULT_HINTS.search(t)) or _keyword_at_word_start(t, markers) is not None
+
+
 def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[str, Any]:
     now = now_dubai()
     # Before 05:00 the operational day is still yesterday's
@@ -108,6 +127,7 @@ def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[st
         manager.generate_operations(target_date=day.strftime("%d-%m-%Y"), target_shift="Full")
     # "4-5-6 floors" after a job's first post only repeats that job: a short line that inherited its vendor is left out
     items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"
-             and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)]
+             and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)
+             and not is_fault_report(e, manager.config)]
     items.sort(key=lambda e: e.get("datetime") or now)
     return {"text": render(day, items, manager.config.get("operations", {}).get("vendor_display")), "total": len(items)}

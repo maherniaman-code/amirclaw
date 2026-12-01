@@ -1961,7 +1961,7 @@ class TestVendorTasksDetails(unittest.TestCase):
             _wa_msg("O1", 15, 9, 0, 0, self.SEC, "Guard", "N Building Kone vendor is doing lift maintenance"),
         ])
         self.assertTrue(text.startswith("*Vendor Tasks Details*\nDate : 15th October 2026\n"))
-        self.assertIn("*N Building*\n• Kone: lift maintenance", text)
+        self.assertIn("*N Building*\n• *Kone*: lift maintenance", text)
         for b in ("P", "M", "Q", "SMP"):
             self.assertIn(f"*{b} Building*\n• No Vendor", text)
 
@@ -2008,7 +2008,7 @@ class TestSmartVendorRecognition(unittest.TestCase):
         m = ReportsManager()
         with mock.patch.object(m.parser, "load_messages", return_value=msgs):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
-        self.assertIn("• Mad Media: 1st Floor Podium Area, Setup.", text.replace("Setup", "Setup.") if "Setup." not in text else text)
+        self.assertIn("• *Mad Media*: 1st Floor Podium Area, Setup.", text.replace("Setup", "Setup.") if "Setup." not in text else text)
         self.assertNotIn("Mad Media vendor", text)
 
     def test_telcon_sign_name_and_no_repeated_vendor(self):
@@ -2018,7 +2018,7 @@ class TestSmartVendorRecognition(unittest.TestCase):
         m = ReportsManager()
         with mock.patch.object(m.parser, "load_messages", return_value=msgs):
             text = generate_vendor_tasks(m, "15-10-2026")["text"]
-        self.assertIn("*N Building*\n• Telcon Sign: signage replacement", text)
+        self.assertIn("*N Building*\n• *Telcon Sign*: signage replacement", text)
 
 
 class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
@@ -2054,4 +2054,55 @@ class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
     def test_short_followup_with_inherited_vendor_is_left_out(self):
         text = self._text(["M Building 1st floor, Arki vendors are doing office renovation works.", "4-5-6 floors"])
         self.assertNotIn("4-5-6", text)
-        self.assertIn("Arki: ", text)
+        self.assertIn("*Arki*: ", text)
+
+
+class TestVendorTasksNamesRound2(unittest.TestCase):
+    """Owner 01-12: '311 entertainment vandors doing setup' was shown as TECHNOSTREAM's '4-5-6 floors'."""
+
+    SEC = "Meydan - Security Team"
+
+    def _text(self, texts):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        msgs = [_wa_msg(f"R{i}", 15, 9, i * 3, 0, self.SEC, "Guard", t) for i, t in enumerate(texts)]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            return generate_vendor_tasks(m, "15-10-2026")["text"]
+
+    def test_digit_and_lowercase_company_names(self):
+        from reports_engine.manager import smart_vendor
+        cfg = ReportsManager().config.get("operations", {})
+        self.assertEqual(smart_vendor("M building 4-5-6 floors. 311 entertainment vandors doing setup for event", cfg), "311 Entertainment")
+        self.assertIsNone(smart_vendor("the vendor is doing work", cfg))
+        self.assertIsNone(smart_vendor("the building vendors are working", cfg))
+
+    def test_place_only_first_sentence_keeps_the_work(self):
+        text = self._text(["M building TECHNOSTREAM vandors Doing cable works for CCTV.",
+                           "M building 4-5-6 floors. 311 entertainment vandors doing setup for event"])
+        self.assertIn("• *311 Entertainment*: 4-5-6 floors, setup for event", text)
+        self.assertIn("• *TECHNOSTREAM*: cable works for CCTV", text)
+
+    def test_indaad_is_imdaad(self):
+        text = self._text(["M Building 1st Floor, Indaad vendor is doing Paint Touch Up at the Ceilings."])
+        self.assertIn("• *Imdaad*: ", text)
+        self.assertNotIn("Isnaad", text)
+
+
+class TestVendorTasksSkipFaultReports(unittest.TestCase):
+    """Owner 01-12: fault reports are tracked in the daily fault tickets, not in the vendor tasks."""
+
+    def test_fault_lines_are_left_out_but_vendor_work_stays(self):
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        texts = ["M Building Roof Top, Trane vendor is doing PPM in Chiller.",
+                 "Q Building One ceiling panel near the Small Server Room on the 3rd Floor is not properly fixed",
+                 "M Building 1st floor fire alarm sound was coming came to check the issues",
+                 "N Building Kone technician is repairing the lift that is out of service"]
+        msgs = [_wa_msg(f"X{i}", 15, 9, i * 4, 0, sec, "Guard", t) for i, t in enumerate(texts)]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        self.assertIn("*Trane*", text)
+        self.assertIn("*Kone*", text)
+        self.assertNotIn("ceiling panel", text)
+        self.assertNotIn("fire alarm", text)

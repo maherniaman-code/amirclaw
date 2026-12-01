@@ -210,16 +210,23 @@ def smart_vendor(text: str, ops_cfg: Dict[str, Any]) -> Optional[str]:
                 close = difflib.get_close_matches(chunk, known, n=1, cutoff=0.83)
                 if close:
                     return close[0].title()
-    m = re.search(r"\b((?:[A-Z][\w&.'-]*\s+){0,3}[A-Z][\w&.'-]*)\s+(?:[Vv]endors?|[Vv]andors?|[Cc]ontractors?)\b", text)
+    m = re.search(r"\b((?:[A-Za-z0-9][\w&.'-]*\s+){0,3}[A-Za-z0-9][\w&.'-]*)\s+(?:[Vv]endors?|[Vv]andors?|[Cc]ontractors?)\b", text)
     if m:
-        banned = {"building", "bldg", "floor", "level", "podium", "area", "m", "n", "p", "q"}
+        banned = {"building", "bldg", "floor", "floors", "level", "podium", "area", "m", "n", "p", "q", "and", "with",
+                  "by", "from", "of", "for", "to", "at", "in", "on", "is", "are"}
         parts: List[str] = []
-        for w in reversed(m.group(1).split()):      # the run of name words right before "vendor"
-            if w.lower() in banned or w.lower() in _NAME_STOP:
+        words = m.group(1).split()
+        while words and words[-1].lower().strip(".,:;") in {"company", "company's", "companys", "co", "team", "group", "staff"}:
+            words.pop()                              # "Zentro company's vandors" -> Zentro
+        for w in reversed(words):                    # the run of name words right before "vendor"
+            if parts and w[-1] in ".,:;":
+                break                                # the end of the previous phrase ("floors. 311 entertainment vandors")
+            if w.lower().strip(".,:;") in banned or w.lower() in _NAME_STOP:
                 break
             parts.insert(0, w)
         if parts:
-            return " ".join(parts)
+            name = " ".join(parts)
+            return name.title() if name.islower() or not any(c.isalpha() for c in name[:1]) and name.lower() == name else name
     return None
 
 
@@ -1470,12 +1477,13 @@ class ReportsManager:
             vendor_name = "Operations Team"
             vendor_source = None
             inferred_from = None
+            vendor_guess = False
             if vendor_hit:
                 acronyms = [a.lower() for a in ops_cfg.get("vendor_acronyms", [])]
                 vendor_name = vendor_hit.upper() if vendor_hit.lower() in acronyms else vendor_hit.title()
                 vendor_source = "named"
             elif (smart := smart_vendor(text, ops_cfg)):
-                vendor_name, vendor_source = smart, "named"
+                vendor_name, vendor_source, vendor_guess = smart, "named", True
             else:
                 inferred_from = _vendor_from_recent_activity(events, ev.get("datetime"), ops_cfg.get("vendor_inherit_minutes", 60))
                 if inferred_from:
@@ -1515,6 +1523,7 @@ class ReportsManager:
                 "quoted_message_id": ev.get("quoted_message_id", ""),
                 "source_message_ids": [msg_id],
                 "vendor_source": vendor_source,
+                "vendor_guess": vendor_guess,
             }
             events.append(item)
             source_audit.append({
