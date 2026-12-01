@@ -2046,6 +2046,18 @@ class TestSmartVendorRecognition(unittest.TestCase):
         self.assertIn("4th floor", p_block)
         self.assertNotIn('"P"', text)               # the heading already says P
 
+    def test_white_beautique_is_a_known_vendor(self):
+        """Owner 01-12: the vendor of the P bldg 4th floor food setup printed without a name."""
+        from reports_engine.vendor_tasks import generate_vendor_tasks
+        sec = "Meydan - Security Team"
+        msgs = [_wa_msg("W1", 15, 9, 0, 0, sec, "Guard", '"P" bldg 4th floor vander of White beautique near Group marketing area installing the food setup for national day event'),
+                _wa_msg("W2", 15, 9, 20, 0, sec, "Guard", 'P bldg 3rd floor White Boutique vendor doing setup')]
+        m = ReportsManager()
+        with mock.patch.object(m.parser, "load_messages", return_value=msgs):
+            text = generate_vendor_tasks(m, "15-10-2026")["text"]
+        p_block = text.split("*P Building*")[1].split("*N Building*")[0]
+        self.assertEqual(p_block.count("*White Beautique*:"), 2)
+
     def test_dangling_by_at_the_end_is_dropped(self):
         """Owner 01-12: a message cut at "... breakfast by" printed the word "by" with nothing after it."""
         from reports_engine.vendor_tasks import short_activity

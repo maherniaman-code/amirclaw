@@ -518,6 +518,7 @@ operations:
     - "gemnet"
     - "dataone"
     - "sigdi"
+    - "white beautique"      # National Day setup, P bldg 4th floor (owner, 01-12)
   # Other spellings guards use -> canonical vendor name above
   vendor_aliases:
     "house keeping": "housekeeping"
@@ -528,6 +529,7 @@ operations:
     "imdad ": "imdaad"
     "indaad": "imdaad"     # guards' typo (30-11: "Indaad vendor is doing Paint Touch Up")
     "rose garden team": "rose garden"
+    "white boutique": "white beautique"
     "e&": "etisalat"
     "fit mover": "fit movers"     # "Fit mover's", "Fit mover vendors" (word start, so also "fit movers")
     "fitmovers": "fit movers"
