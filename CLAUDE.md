@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Guidance for Claude Code in this repo. Details live in `.claude/rules/` (workflow, security, code-style).
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Details live in `.claude/rules/` (workflow, security, code-style).
 
 ## What
 amirClaw = one Node/TypeScript process (pm2 app `amirclaw`, AWS EC2) doing 3 jobs:
