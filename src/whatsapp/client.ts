@@ -1,5 +1,6 @@
 import makeWASocket, {
     DisconnectReason,
+    fetchLatestWaWebVersion,
     useMultiFileAuthState,
     downloadMediaMessage,
     WASocket,
@@ -518,7 +519,18 @@ async function startAccount(acc: WaAccount): Promise<void> {
 
     const { state, saveCreds } = await useMultiFileAuthState(acc.sessionDir);
 
+    // WhatsApp answers 405 to a Baileys that announces an old Web version (December 2026: both numbers kept
+    // disconnecting). Ask WhatsApp Web for its current version; if that fails keep Baileys' bundled one.
+    let waVersion: [number, number, number] | undefined;
+    try {
+        const latest = await fetchLatestWaWebVersion({});
+        if (Array.isArray(latest.version) && latest.version.length === 3) waVersion = latest.version as [number, number, number];
+    } catch (err) {
+        console.warn('⚠️ Could not fetch the current WhatsApp Web version, using the bundled one');
+    }
+
     const waSocket = makeWASocket({
+        ...(waVersion ? { version: waVersion } : {}),
         auth: state,
         printQRInTerminal: false,
         logger: pino({ level: 'silent' }), // Silent logs to prevent spam
