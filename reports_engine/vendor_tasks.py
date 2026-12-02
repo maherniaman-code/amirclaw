@@ -46,6 +46,20 @@ def building_of(item: Dict[str, Any]) -> Optional[str]:
     return b if b in BUILDINGS else None
 
 
+def inherit_buildings(all_items: List[Dict[str, Any]], items: List[Dict[str, Any]]) -> None:
+    """A line with no building ("4th floor ... office") takes the building the same vendor named earlier the same
+    day ("N building ground floor"), so it is not left under Other Areas (owner, 02-12)."""
+    last: Dict[str, str] = {}
+    for e in sorted(all_items, key=lambda x: str(x.get("datetime") or "")):
+        vendor = str(e.get("vendor") or "")
+        if not vendor or vendor == "Operations Team":
+            continue
+        if building_of(e):
+            last[vendor] = building_of(e)  # type: ignore[assignment]
+        elif e in items and vendor in last:
+            e["building"] = last[vendor]
+
+
 def short_activity(text: str, vendor: str) -> Tuple[str, bool]:
     """(one line, show the vendor before it): whitespace collapsed, the first sentence, cut at a word boundary."""
     t = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -131,8 +145,10 @@ def generate_vendor_tasks(manager, target_date: Optional[str] = None) -> Dict[st
     with contextlib.redirect_stdout(io.StringIO()):
         manager.generate_operations(target_date=day.strftime("%d-%m-%Y"), target_shift="Full")
     # "4-5-6 floors" after a job's first post only repeats that job: a short line that inherited its vendor is left out
-    items = [e for e in manager.last_items.get("operations", []) if e.get("status") != "Completed"
+    all_items = manager.last_items.get("operations", [])
+    items = [e for e in all_items if e.get("status") != "Completed"
              and not (e.get("vendor_source") == "inferred" and len(str(e.get("text") or "").split()) <= 6)
              and not is_fault_report(e, manager.config)]
+    inherit_buildings(all_items, items)
     items.sort(key=lambda e: e.get("datetime") or now)
     return {"text": render(day, items, manager.config.get("operations", {}).get("vendor_display")), "total": len(items)}
