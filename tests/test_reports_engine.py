@@ -2076,6 +2076,16 @@ class TestSmartVendorRecognition(unittest.TestCase):
         self.assertEqual(short_activity("3rd floor set up for breakfast by Al Surur", "")[0], "3rd floor set up for breakfast by Al Surur")
         self.assertEqual(short_activity("cleaning with and", "")[0], "cleaning")
 
+    def test_line_without_building_takes_the_vendors_earlier_building(self):
+        """Owner 02-12: Siraj Power wrote "N building" then, minutes later, a line with only "4th floor"."""
+        from reports_engine.vendor_tasks import inherit_buildings
+        done = {"vendor": "Siraj Power", "building": "N", "datetime": "2026-12-02 05:28", "status": "Completed"}
+        open_ = {"vendor": "Siraj Power", "building": None, "datetime": "2026-12-02 05:38", "status": "Reported"}
+        other = {"vendor": "Kone", "building": None, "datetime": "2026-12-02 05:39", "status": "Reported"}
+        inherit_buildings([done, open_, other], [open_, other])
+        self.assertEqual(open_["building"], "N")
+        self.assertIsNone(other["building"])
+
 
 class TestVendorTasksLayoutAndRecognition(unittest.TestCase):
     """Owner 01-12: bold buildings, a separator between tasks, and the 30-11 wrong lines."""
